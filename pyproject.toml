@@ -1,0 +1,45 @@
+[build-system]
+requires = ["setuptools>=77", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "qtestdrive"
+version = "0.1.0"
+description = "Honest test-drive and cost calculator for small quantum programs"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+  "qiskit==2.2.3",
+  "qiskit-aer==0.17.2",
+  "qiskit-ibm-runtime==0.43.1",
+  "networkx==3.6.1",
+  "numpy==2.3.5",
+  "scipy==1.16.3",
+  "pandas==2.3.3",
+  "matplotlib==3.10.8",
+  "typer==0.20.1",
+  "pyyaml==6.0.3",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest==9.0.2",
+  "ruff==0.14.10",
+]
+
+[project.scripts]
+qtestdrive = "qtestdrive.cli.app:app"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

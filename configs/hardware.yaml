@@ -1,0 +1,7 @@
+schema_version: "1.0.0"
+chips:
+  - synthetic_line
+  - synthetic_ring
+  - synthetic_grid
+  - synthetic_heavy_hex
+  - synthetic_all_to_all

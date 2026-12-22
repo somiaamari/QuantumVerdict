@@ -1,0 +1,13 @@
+assumption_set: "synthetic-v1"
+native_gate_set:
+  - "sx"
+  - "rz"
+  - "cx"
+readout_error: 0.02
+sx_error: 0.0005
+rz_error: 0.0
+cx_error: 0.01
+sx_duration_ns: 35.0
+rz_duration_ns: 0.0
+cx_duration_ns: 300.0
+readout_duration_ns: 1000.0

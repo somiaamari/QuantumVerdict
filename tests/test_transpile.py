@@ -25,6 +25,7 @@ def test_transpiled_circuits_respect_coupling_maps():
         hardware = synthetic_layout(name, 4)
         transpiled = transpile_for_hardware(logical, hardware, 11).circuit
         assert circuit_respects_coupling(transpiled, hardware.coupling)
+        assert circuits_equivalent(logical, transpiled)
 
 
 def test_circuit_equivalence_all_to_all():

@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 
 import networkx as nx
@@ -64,8 +65,14 @@ def synthetic_layout(name: str, nodes: int) -> Hardware:
     return Hardware(name, "synthetic", nodes, CouplingMap(edges))
 
 
+@lru_cache(maxsize=1)
+def _fake_provider() -> FakeProviderForBackendV2:
+    return FakeProviderForBackendV2()
+
+
+@lru_cache(maxsize=4)
 def fake_backend(name: str) -> Hardware:
-    provider = FakeProviderForBackendV2()
+    provider = _fake_provider()
     backend = provider.backend(name)
     if backend is None:
         raise KeyError(name)
@@ -78,6 +85,14 @@ def fake_backend(name: str) -> Hardware:
     )
 
 
+@lru_cache(maxsize=4)
+def fake_backend_snapshot(name: str):
+    backend = _fake_provider().backend(name)
+    if backend is None:
+        raise KeyError(name)
+    return backend.target, backend.properties()
+
+
 def available_hardware(nodes: int) -> list[Hardware]:
     layouts = [
         synthetic_layout("synthetic_line", nodes),
@@ -86,9 +101,7 @@ def available_hardware(nodes: int) -> list[Hardware]:
         synthetic_layout("synthetic_heavy_hex", nodes),
         synthetic_layout("synthetic_all_to_all", nodes),
     ]
-    provider = FakeProviderForBackendV2()
-    fake_names = [name for name in ("fake_sherbrooke", "fake_kolkata") if provider.backend(name)]
-    layouts += [fake_backend(name) for name in fake_names]
+    layouts += [fake_backend(name) for name in ("fake_sherbrooke", "fake_kolkata")]
     return layouts
 
 
@@ -98,9 +111,8 @@ def get_hardware(name: str, nodes: int) -> Hardware:
     return fake_backend(name)
 
 
-def synthetic_assumptions(
-    path: str | Path = "configs/synthetic_hardware.yaml",
-) -> dict[str, object]:
+@lru_cache(maxsize=4)
+def _read_synthetic_assumptions(path: str) -> dict[str, object]:
     config_path = Path(path)
     if not config_path.is_absolute():
         project_config = Path.cwd() / config_path
@@ -108,3 +120,9 @@ def synthetic_assumptions(
         config_path = project_config if project_config.exists() else package_config
     with config_path.open("r", encoding="utf-8") as handle:
         return yaml.safe_load(handle)
+
+
+def synthetic_assumptions(
+    path: str | Path = "configs/synthetic_hardware.yaml",
+) -> dict[str, object]:
+    return _read_synthetic_assumptions(str(path))

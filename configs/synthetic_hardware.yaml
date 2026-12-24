@@ -3,11 +3,21 @@ native_gate_set:
   - "sx"
   - "rz"
   - "cx"
-readout_error: 0.02
-sx_error: 0.0005
-rz_error: 0.0
-cx_error: 0.01
-sx_duration_ns: 35.0
-rz_duration_ns: 0.0
-cx_duration_ns: 300.0
-readout_duration_ns: 1000.0
+readout_0_to_1: 0.02
+readout_1_to_0: 0.02
+gate_errors:
+  sx: 0.0005
+  x: 0.001
+  rz: 0.0
+  cx: 0.01
+  ecr: 0.01
+  cz: 0.01
+  measure: 0.02
+gate_durations_ns:
+  sx: 35.0
+  x: 70.0
+  rz: 0.0
+  cx: 300.0
+  ecr: 300.0
+  cz: 300.0
+  measure: 1000.0

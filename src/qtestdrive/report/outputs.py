@@ -12,10 +12,19 @@ import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np
 import pandas as pd
 
-SCHEMA_VERSION = "1.1.0"
+SCHEMA_VERSION = "1.2.0"
 
 
 def _csv_frame(payload: dict[str, Any]) -> pd.DataFrame:
+    fault = payload.get("fault_tolerant_estimate")
+    if fault:
+        if "crossover_scaling" in fault:
+            rows = fault["crossover_scaling"].get("rows", [])
+            if rows:
+                return pd.json_normalize(rows, sep=".")
+        sensitivity = fault.get("sensitivity")
+        if sensitivity:
+            return pd.DataFrame(sensitivity)
     hardware = payload.get("hardware", [])
     if hardware and any(
         row.get("status") == "simulated" or "two_qubit_gate_count_median" in row
@@ -174,6 +183,36 @@ def _summary_markdown(payload: dict[str, Any], frame: pd.DataFrame) -> str:
             "Estimated hardware time is separately labelled and excludes queue, "
             "job setup, and calibration-service overhead."
         )
+    fault = payload.get("fault_tolerant_estimate", {})
+    if fault:
+        lines.extend(["", "## Fault-tolerant estimate", ""])
+        if "crossover_scaling" in fault:
+            scaling = fault["crossover_scaling"]
+            lines.append(
+                f"- Crossover found: `{scaling['crossover']['found']}`"
+            )
+            lines.append(
+                "- Crossover rows: "
+                + json.dumps(scaling["rows"], default=str)
+            )
+        else:
+            lines.append(
+                "- Physical qubits: "
+                + json.dumps(fault.get("physical_qubits", {}), default=str)
+            )
+            lines.append(
+                "- Microsoft `qdk.qre`: "
+                + json.dumps(fault.get("microsoft_qdk_qre", {}), default=str)
+            )
+            if fault.get("runtime_comparison"):
+                lines.append(
+                    "- Modeled runtime comparison: "
+                    + json.dumps(fault["runtime_comparison"], default=str)
+                )
+            lines.append(
+                "- Runtime provenance: quantum execution is modeled; angle "
+                "optimization is measured software time."
+            )
     lines.extend(
         [
             "",
@@ -204,6 +243,92 @@ def _markdown_table(frame: pd.DataFrame) -> str:
     return "\n".join(lines)
 
 
+def _plot_fault_tolerant(payload: dict[str, Any], path: Path) -> None:
+    estimate = payload.get("fault_tolerant_estimate", {})
+    physical = estimate.get("physical_qubits")
+    sensitivity = estimate.get("sensitivity", [])
+    if not physical:
+        return
+    fig, axes = plt.subplots(1, 2, figsize=(12, 4.8))
+    labels = ["data", "routing", "magic-state factories"]
+    values = [
+        physical["data"],
+        physical["routing"],
+        physical["magic_state_factories"],
+    ]
+    axes[0].bar(labels, values)
+    axes[0].set_ylabel("Physical qubits")
+    axes[0].set_title("Surface-code physical-qubit breakdown")
+    axes[0].tick_params(axis="x", rotation=20)
+    if sensitivity:
+        frame = pd.DataFrame(sensitivity)
+        for parameter, subset in frame.groupby("parameter"):
+            axes[1].plot(
+                subset["value"].astype(str),
+                subset["physical_qubits"],
+                marker="o",
+                label=parameter,
+            )
+        axes[1].set_ylabel("Physical qubits")
+        axes[1].set_xlabel("Sensitivity value")
+        axes[1].set_title("Physical-qubit sensitivity")
+        axes[1].legend(fontsize="small")
+    else:
+        axes[1].text(
+            0.5,
+            0.5,
+            "No sensitivity measurements",
+            ha="center",
+            va="center",
+        )
+        axes[1].set_axis_off()
+    fig.tight_layout()
+    fig.savefig(path, dpi=150)
+    plt.close(fig)
+
+
+def _plot_crossover(payload: dict[str, Any], path: Path) -> None:
+    scaling = payload.get("fault_tolerant_estimate", {}).get(
+        "crossover_scaling",
+        {},
+    )
+    rows = scaling.get("rows", [])
+    if not rows:
+        return
+    frame = pd.DataFrame(rows)
+    fig, axes = plt.subplots(1, 2, figsize=(12, 4.8))
+    axes[0].plot(
+        frame["nodes"],
+        frame["physical_qubits"],
+        marker="o",
+        label="Transparent surface-code model",
+    )
+    axes[0].set_xlabel("Graph nodes")
+    axes[0].set_ylabel("Physical qubits")
+    axes[0].set_title("Physical qubits against size")
+    axes[0].set_yscale("log")
+    axes[1].plot(
+        frame["nodes"],
+        frame["quantum_time_seconds"],
+        marker="o",
+        label="Quantum runtime (modeled)",
+    )
+    axes[1].plot(
+        frame["nodes"],
+        frame["classical_time_seconds"],
+        marker="o",
+        label="Classical runtime (measured)",
+    )
+    axes[1].set_xlabel("Graph nodes")
+    axes[1].set_ylabel("Runtime (seconds)")
+    axes[1].set_title("Quantum versus classical runtime")
+    axes[1].set_yscale("log")
+    axes[1].legend(fontsize="small")
+    fig.tight_layout()
+    fig.savefig(path, dpi=150)
+    plt.close(fig)
+
+
 def write_outputs(
     payload: dict[str, Any],
     results_dir: str | Path = "results",
@@ -227,6 +352,7 @@ def write_outputs(
             "pandas",
             "matplotlib",
             "cvxpy",
+            "qdk",
         )
     }
 
@@ -240,7 +366,12 @@ def write_outputs(
     frame = _csv_frame(payload)
     frame.to_csv(csv_path, index=False)
     hardware = payload.get("hardware", [])
-    if hardware and "two_qubit_gate_count_median" in hardware[0]:
+    fault = payload.get("fault_tolerant_estimate", {})
+    if "crossover_scaling" in fault:
+        _plot_crossover(payload, plot_path)
+    elif "physical_qubits" in fault:
+        _plot_fault_tolerant(payload, plot_path)
+    elif hardware and "two_qubit_gate_count_median" in hardware[0]:
         _plot_fit_hardware(pd.DataFrame(hardware), plot_path)
     elif hardware and "ideal" in hardware[0]:
         _plot_simulation(hardware, plot_path)

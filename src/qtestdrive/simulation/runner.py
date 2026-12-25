@@ -515,8 +515,12 @@ def _append_pauli(
             circuit.x(qubit)
         return
     if label == "Y":
+        if native_x == "sx":
+            circuit.sx(qubit)
+            circuit.sx(qubit)
+        else:
+            circuit.x(qubit)
         circuit.rz(np.pi, qubit)
-        _append_pauli(circuit, "X", qubit, native_x)
         return
     raise ValueError(f"unknown Pauli label: {label}")
 
@@ -616,6 +620,7 @@ def simulate_hardware_fit(
         "shots_per_seed": shots,
         "simulation_seeds": seeds,
         "transpilation_runtime_seconds": transpilation_runtime,
+        "transpilation_runtime_type": "measured_software",
     }
     if active_count > max_active_qubits:
         result["reason"] = (
@@ -818,6 +823,11 @@ def simulate_hardware_fit(
                 "randomizations_per_seed": twirling_repetitions,
                 "extra_shots": twirling_extra_shots,
                 "runtime_seconds": twirling_runtime,
+                "method_category": "noise_randomization_not_error_mitigation",
+                "interpretation": (
+                    "Pauli twirling randomizes Clifford two-qubit gate frames; "
+                    "it does not by itself mitigate errors"
+                ),
                 "estimated_mean_circuit_duration_ns": (
                     twirling_duration_total
                     / (len(seeds) * twirling_repetitions)
@@ -826,6 +836,7 @@ def simulate_hardware_fit(
                 ),
             },
             "simulation_runtime_seconds": simulation_runtime,
+            "simulation_runtime_type": "measured_simulator_software",
             "simulation_method": "Aer statevector Monte Carlo sampling",
             "estimated_circuit_duration_ns": circuit_metrics_result.estimated_duration_ns,
             "circuit_metrics": circuit_metrics_result.as_dict(),

@@ -18,6 +18,8 @@ python -m venv .venv-phase2
 The tested stack is pinned in `pyproject.toml`. The Phase 2 installation
 includes CVXPY and its local SCS solver for Goemans-Williamson SDP baselines.
 No API key or paid service is needed.
+Phase 3 includes the pinned Microsoft `qdk==1.35.0` package and uses
+`qdk.qre`; no cloud estimator or account is used.
 
 ## Commands
 
@@ -27,6 +29,8 @@ No API key or paid service is needed.
 .\.venv-phase2\Scripts\qtestdrive.exe noisy
 .\.venv-phase2\Scripts\qtestdrive.exe classical
 .\.venv-phase2\Scripts\qtestdrive.exe compare
+.\.venv-phase2\Scripts\qtestdrive.exe estimate --nodes 10 --p 1 --seed 42 --shots 1024 --scenario middle
+.\.venv-phase2\Scripts\qtestdrive.exe crossover --sizes 10,20,50,100,200,500,1000 --seed 42 --shots 512 --scenario middle
 .\.venv-phase2\Scripts\python.exe -m pytest
 .\.venv-phase2\Scripts\ruff.exe check .
 ```
@@ -37,6 +41,9 @@ backends. `sweep` optimizes each graph-size instance, reuses the angle cache,
 and includes the fake backends. `noisy` simulates the selected backends;
 `classical` runs classical baselines; `compare` runs both for the same graph.
 Use `--help` on a command to see supported controls.
+`estimate` reports fault-tolerant resources for a frozen logical circuit.
+`crossover` scales p=1 edge-light-cone quality and measured classical baselines
+from 10 to at least 1000 nodes without statevector simulation.
 
 ## What is measured
 
@@ -88,10 +95,6 @@ Use `--help` on a command to see supported controls.
 - Classical greedy search, simulated annealing, uniform sampling, and SDP
   rounding are finite seeded runs, not proofs of optimality. Large dense graphs
   or many samples can take substantial time and memory.
-- Phase 2 does not estimate fault-tolerant resources, compare monetary costs,
-  or issue a quantum-versus-classical verdict.
+- Phase 3 estimates transparent fault-tolerant resources and scaling crossover
+  points but does not compare monetary costs or issue a final verdict.
 
-The additive result format is documented in [docs/schema.md](docs/schema.md).
-Current interfaces and known Phase 2 boundaries are in
-[docs/phase2_handoff.md](docs/phase2_handoff.md); the next-phase integration
-contract is in [docs/phase3_handoff.md](docs/phase3_handoff.md).

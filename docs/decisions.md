@@ -59,3 +59,64 @@
     `IBMFractionalTranslationPlugin` deprecation warning during discovery.
     QTestDrive now avoids the separate backend-plugin dispatch and circuit-copy
     layout warning; it does not suppress third-party warnings globally.
+15. **Fault-tolerant package:** Microsoft `qdk==1.35.0` is pinned and
+    `qdk.qre` is used for the optional estimator. A missing/failing estimator
+    is reported explicitly, never replaced by fake numbers.
+16. **Surface-code cross-check:** the transparent model uses two
+    `d^2`-qubit blocks per logical qubit (data `d^2` and routing `(d^2-1)`),
+    distance search with logical error
+    `0.03*(p/0.01)^((d+1)/2)`, and configurable factory patches.
+17. **Synthesis accounting:** arbitrary rotations use a transparent
+    `ceil(4*log2(1/e)+10)` T count and direct T gates count one each. This
+    convention is a model assumption, not a compiler measurement.
+18. **Crossover:** a crossover requires quantum p=1 expected cut to be at least
+    the measured classical best cut and modeled fault-tolerant quantum runtime
+    including angle optimization to be strictly lower than measured classical
+    runtime. `No crossover found` is an accepted honest result.
+19. **QRE failure target:** QRE previously returned the first fastest Pareto
+    entry under `max_error=1.0`, which allowed a reported error of 0.4367.
+    Phase 3 now fixes PSSPC to its documented 20 T states/rotation option and
+    applies the scenario's explicit failure target as QRE's `max_error`.
+    The QRE result is validated against that target.
+20. **Circuit-wide distance:** the transparent model now applies its
+    per-logical-cycle surface-code error estimate over the full modeled logical
+    cycle count, choosing the smallest odd distance meeting the circuit-wide
+    target. A target that cannot be met through the configured maximum
+    distance is reported as infeasible.
+21. **Runtime comparison semantics:** QRE runtime is one logical execution;
+    multiply by shots for an all-shot estimate. Transparent runtime is
+    decomposed into algorithmic depth and magic-state factory batches per shot,
+    then multiplied by shots. Quantum execution time is modeled, classical
+    baseline wall time is measured, and optimizer wall time is separately
+    identified as measured software time.
+22. **Estimator audit (10-node p=1 middle scenario):** the prior result used
+    QRE `max_error=1.0`, reported error `0.4367`, 511 qubits, and 85.5 us;
+    its selected low-resource candidate did not meet the intended `1e-4`
+    target. The previous transparent model reported distance 3, 386 qubits,
+    and 2.697 ms per shot without circuit-wide failure accumulation. The
+    corrected target-constrained run uses distance 5 in both models. The
+    transparent model's circuit-failure bound is `5.394e-5`, with 1,090
+    physical qubits and 4.495 ms/shot. QRE reports error `9.503e-5`, distance
+    5, 22,170 qubits, and 262.5 us/shot (18 factory copies). Its all-1024-shot
+    runtime is 268.8 ms; the transparent model's is 4.60288 s.
+23. **Runtime gap:** the corrected per-shot ratio is 17.12x, not a 30x
+    single-shot/all-shot comparison. The transparent model counts 25 rotations
+    at 143 T states/rotation (3,575 T states), using two factories at one
+    state/factory/cycle: 1,788 factory batches plus 10 logical-depth cycles,
+    each at distance 5 and 500 ns/cycle. QRE PSSPC uses 20 T states/rotation
+    (500 total) and chooses 18 factory copies; it reports 29 factory runs of
+    500 states and a scalar 262.5 us runtime. QRE does not expose per-stage
+    runtime, so no finer breakdown is asserted. The remaining gap is a visible
+    synthesis-throughput-model difference, not a measured hardware result.
+24. **Crossover timing fairness:** crossover classical runtime sums only the
+    measured greedy and simulated-annealing runtimes whose best cuts are
+    compared. Exact enumeration is excluded (it is not run above 22 nodes and
+    would create an artificial size discontinuity); uniform sampling is also
+    excluded because its result is not used for crossover quality.
+25. **Crossover rerun:** with the middle scenario, p=1, 512 shots, and graph
+    sizes 10 through 1,000, no crossover was found. The measured classical
+    runtime fit was `time = exp(-8.0622) * nodes^1.1378` (`R^2=0.9864`).
+    At 1,000 nodes, modeled QAOA expected cut was 1,038.34 versus measured
+    classical best cut 1,294; modeled quantum time was 349.10 s versus
+    measured greedy-plus-annealing time 0.837 s. Timings use only the methods
+    whose quality is compared.

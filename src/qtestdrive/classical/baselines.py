@@ -62,6 +62,7 @@ def brute_force_maxcut(graph: nx.Graph, max_nodes: int = 22) -> dict[str, Any]:
             str((best_index >> node) & 1) for node in range(nodes)
         ),
         "wall_time_seconds": time.perf_counter() - started,
+        "runtime_type": "measured",
     }
 
 
@@ -94,6 +95,7 @@ def uniform_random(
         "samples": shots,
         "best_bitstring": best_bitstring,
         "wall_time_seconds": time.perf_counter() - started,
+        "runtime_type": "measured",
     }
 
 
@@ -130,6 +132,7 @@ def greedy_local_search(graph: nx.Graph, seed: int) -> dict[str, Any]:
         "best_bitstring": "".join(str(int(bit)) for bit in bits),
         "flips": flips,
         "wall_time_seconds": time.perf_counter() - started,
+        "runtime_type": "measured",
     }
 
 
@@ -168,6 +171,7 @@ def simulated_annealing(
         "best_bitstring": "".join(str(int(bit)) for bit in best_bits),
         "iterations": iterations,
         "wall_time_seconds": time.perf_counter() - started,
+        "runtime_type": "measured",
     }
 
 
@@ -263,11 +267,21 @@ def run_classical_baselines(
             summaries[name] = replicates[0]
             continue
         cuts = [item["best_cut"] for item in replicates]
+        mean_values = [
+            item["mean_cut"] for item in replicates if "mean_cut" in item
+        ]
         summaries[name] = {
             "status": "complete",
+            "runtime_type": "measured",
             "best_cut_median": float(np.median(cuts)),
             "best_cut_min": int(min(cuts)),
             "best_cut_max": int(max(cuts)),
+            "mean_cut_median_across_seeds": (
+                float(np.median(mean_values)) if mean_values else float(np.mean(cuts))
+            ),
+            "mean_cut_across_seeds": (
+                float(np.mean(mean_values)) if mean_values else float(np.mean(cuts))
+            ),
             "approximation_ratio_median": (
                 float(np.median(cuts) / optimum) if optimum else 1.0
             ),
@@ -279,4 +293,5 @@ def run_classical_baselines(
         "methods": summaries,
         "random_sample_budget": random_samples,
         "runtime_seconds": time.perf_counter() - overall_started,
+        "runtime_type": "measured",
     }

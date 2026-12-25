@@ -1,0 +1,32 @@
+schema_version: "1.0.0"
+source: "Assumption: values selected for transparent local scenario comparison; no external source."
+target_failure_scope: "per_shot_logical_execution"
+synthesis_precision: 1.000e-10
+synthesis_t_count_per_rotation:
+  slope: 4.0
+  intercept: 10.0
+surface_code:
+  crossing_prefactor: 0.03
+  threshold: 0.01
+factory:
+  physical_qubits_per_factory_patch: 12
+  t_states_per_factory_cycle: 1
+  factory_cycles_per_t_state: 1
+qdk:
+  t_states_per_rotation: 20
+scenarios:
+  conservative:
+    physical_error_rate: 1.000e-3
+    cycle_time_ns: 1000.0
+    target_failure_probability: 1.000e-3
+    factory_count: 1
+  middle:
+    physical_error_rate: 1.000e-4
+    cycle_time_ns: 500.0
+    target_failure_probability: 1.000e-4
+    factory_count: 2
+  optimistic:
+    physical_error_rate: 1.000e-5
+    cycle_time_ns: 200.0
+    target_failure_probability: 1.000e-5
+    factory_count: 4

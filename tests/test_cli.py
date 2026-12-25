@@ -80,7 +80,7 @@ def test_phase_two_cli_commands_end_to_end(tmp_path, monkeypatch, command, optio
     json_line = next(line for line in result.output.splitlines() if line.startswith("JSON:"))
     payload_path = Path(json_line.removeprefix("JSON:").strip())
     payload = json.loads(payload_path.read_text(encoding="utf-8"))
-    assert payload["schema_version"] == "1.1.0"
+    assert payload["schema_version"] == "1.2.0"
     assert payload["config"]["command"] == command
     stem = payload_path.stem
     assert payload_path.with_suffix(".csv").exists()
@@ -112,4 +112,80 @@ def test_sweep_optimizes_each_size_and_includes_fake_backends(tmp_path, monkeypa
     assert all(
         row["optimized_mean_cut"] > 0
         for row in payload["hardware"]
+    )
+
+
+def test_phase_three_estimate_cli_end_to_end(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    result = runner.invoke(
+        app,
+        [
+            "estimate",
+            "--nodes",
+            "4",
+            "--p",
+            "1",
+            "--seed",
+            "42",
+            "--shots",
+            "16",
+            "--scenario",
+            "middle",
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    json_line = next(
+        line for line in result.output.splitlines() if line.startswith("JSON:")
+    )
+    payload_path = Path(json_line.removeprefix("JSON:").strip())
+    payload = json.loads(payload_path.read_text(encoding="utf-8"))
+    assert payload["schema_version"] == "1.2.0"
+    estimate = payload["fault_tolerant_estimate"]
+    assert estimate["logical_qubits"] == 4
+    assert estimate["physical_qubits"]["total"] > 0
+    assert estimate["failure_target_met"]
+    qre = estimate["microsoft_qdk_qre"]
+    assert qre["status"] in {"estimated", "infeasible"}
+    if qre["status"] == "estimated":
+        assert qre["estimated_error"] <= qre["target_failure_probability"]
+    assert payload_path.with_suffix(".csv").exists()
+
+
+def test_phase_three_crossover_cli_end_to_end(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    result = runner.invoke(
+        app,
+        [
+            "crossover",
+            "--sizes",
+            "10,20",
+            "--seed",
+            "42",
+            "--classical-seeds",
+            "1",
+            "--shots",
+            "16",
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    json_line = next(
+        line for line in result.output.splitlines() if line.startswith("JSON:")
+    )
+    payload_path = Path(json_line.removeprefix("JSON:").strip())
+    payload = json.loads(payload_path.read_text(encoding="utf-8"))
+    scaling = payload["fault_tolerant_estimate"]["crossover_scaling"]
+    assert [row["nodes"] for row in scaling["rows"]] == [10, 20]
+    assert isinstance(scaling["crossover"]["found"], bool)
+    assert all(
+        row["quantum_runtime_type"] == "modeled"
+        and row["classical_runtime_type"] == "measured"
+        for row in scaling["rows"]
+    )
+    assert all(
+        row["classical_time_seconds"]
+        == pytest.approx(
+            row["classical_time_breakdown"]["greedy_local_search_seconds"]
+            + row["classical_time_breakdown"]["simulated_annealing_seconds"]
+        )
+        for row in scaling["rows"]
     )

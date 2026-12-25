@@ -1,14 +1,14 @@
-# QTestDrive JSON Schema 1.1.0
+# QTestDrive JSON Schema 1.2.0
 
 The output writer is `qtestdrive.report.outputs.write_outputs(payload,
-results_dir)`. Schema 1.1.0 is additive to Phase 1 schema 1.0.0. Readers should
+results_dir)`. Schema 1.2.0 is additive to schemas 1.0.0 and 1.1.0. Readers should
 ignore unknown fields and use `schema_version` to select required semantics.
 JSON timestamps are UTC ISO-8601. Every generated output records package
 versions in `library_versions`.
 
 ## Top-level fields
 
-- `schema_version`: `"1.1.0"`.
+- `schema_version`: `"1.2.0"`.
 - `generated_at`: report-generation timestamp.
 - `library_versions`: exact versions of Qiskit, Aer, IBM Runtime, NetworkX,
   NumPy, SciPy, pandas, matplotlib, and CVXPY.
@@ -88,6 +88,57 @@ and Pauli-twirled shot durations using their circuit-specific schedules. The
 calibration component assumes calibration circuits run serially; the estimate
 does not model pulse timing, job batching, queue, or provider overhead. It is
 never a simulator runtime or wall-clock chip measurement.
+
+## Phase 3 fault-tolerant fields
+
+`fault_tolerant_estimate` is an additive top-level object. It identifies
+the transparent surface-code model, synthesis precision, logical/rotation/T
+counts, code distance, physical-qubit breakdown (`data`, `routing`,
+`magic_state_factories`, `total`), logical depth, magic-state cycles, all-shot
+execution time, and total runtime including measured angle optimization.
+
+The `microsoft_qdk_qre` field records the installed `qdk.qre` package result or
+an explicit unavailable/error status. It never substitutes a missing package
+with a fabricated estimate.
+
+Sensitivity rows carry the changed parameter, value, resulting code distance,
+physical-qubit count, and execution runtime. Crossover rows report whether
+each point is measured, quantum and classical quality, quantum/classical
+runtime, and the strict crossover decision rule. Extrapolated classical values
+must use an explicit `"extrapolated"` status; the current scaling command
+reports measured points only.
+For crossover, the classical timed methods are exactly the greedy and
+simulated-annealing methods used to produce the compared classical best cut;
+their per-seed measured runtimes are summed. Exact enumeration and uniform
+sampling are not included in that runtime because they do not produce the
+compared quality value.
+
+Quantum fault-tolerant execution times are modeled and carry
+`runtime_kind: "modeled"`; classical baseline wall times are measured and carry
+`classical_runtime_type: "measured"`. Angle optimization is separately
+identified as measured software time. QRE `single_execution_runtime_ns` is one
+logical execution; QRE all-shot runtime multiplies that by the requested shots.
+The transparent model reports logical-depth time and magic-state-factory batch
+time separately, both per shot and for all shots.
+
+Both resource models apply `target_failure_probability` to the full logical
+execution. The transparent model uses a union bound over logical cycles:
+`circuit_failure_bound = logical_cycles * crossing_prefactor *
+(physical_error_rate / threshold) ** ((distance + 1) / 2)`. The selected
+distance is the smallest supported odd distance meeting the target. QRE is
+called with the same maximum error and its selected estimate is checked against
+that target; lack of a feasible QRE candidate is explicitly reported as
+`"infeasible"`.
+The target applies to one logical execution/shot; repeated shots are separate
+executions and contribute multiplicatively to estimated runtime, not to the
+per-shot failure-bound field.
+
+The QRE cross-check uses its supported fixed PSSPC setting of 20 T states per
+rotation, while the transparent model uses the separately configured synthesis
+precision formula (143 T states/rotation at `1e-10`). They are not assumed to
+have equal synthesis throughput. QRE's runtime is a scalar estimate; factory
+copy/run/state metadata are included, but no unsupported per-factory latency
+decomposition is inferred.
 
 ## Assumptions and evolution
 

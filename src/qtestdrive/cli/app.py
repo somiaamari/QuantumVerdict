@@ -12,6 +12,8 @@ from qtestdrive.classical.baselines import (
 from qtestdrive.classical.baselines import (
     run_classical_baselines,
 )
+from qtestdrive.crossover import run_scaling
+from qtestdrive.fault_tolerant import estimate_resources, sensitivity_analysis
 from qtestdrive.hardware.backends import available_hardware
 from qtestdrive.metrics.circuit_metrics import circuit_metrics, summarize_metrics
 from qtestdrive.problems.maxcut import (
@@ -479,24 +481,42 @@ def compare(
     for row in hardware_rows:
         if row["status"] != "simulated":
             continue
-        comparisons.append(
-            {
+        comparison_row = {
                 "hardware": row["hardware"],
                 "qaoa_noisy_expected_cut": row["noisy"]["expected_cut"],
                 "qaoa_noisy_best_sampled_cut_median": row["noisy"][
                     "best_sampled_cut_median"
                 ],
+                "qaoa_noisy_best_sampled_cut_min": row["noisy"][
+                    "best_sampled_cut_min"
+                ],
+                "qaoa_noisy_best_sampled_cut_max": row["noisy"][
+                    "best_sampled_cut_max"
+                ],
                 "qaoa_total_execution_wall_seconds": row[
                     "qaoa_total_execution_wall_seconds"
                 ],
+                "qaoa_total_execution_runtime_type": "measured_simulator_software",
                 "qaoa_total_shots_including_mitigation": row[
                     "qaoa_total_shots_including_mitigation"
                 ],
                 "estimated_hardware_time_ns_for_shots": row[
                     "estimated_hardware_time_ns_for_shots"
                 ],
+                "estimated_hardware_time_runtime_type": "modeled",
             }
-        )
+        for method, result in classical["methods"].items():
+            if result.get("status") == "complete":
+                comparison_row[f"classical_{method}_best_cut_median"] = result[
+                    "best_cut_median"
+                ]
+                comparison_row[f"classical_{method}_best_cut_max"] = result[
+                    "best_cut_max"
+                ]
+                comparison_row[f"classical_{method}_mean_cut_across_seeds"] = result[
+                    "mean_cut_across_seeds"
+                ]
+        comparisons.append(comparison_row)
     payload = {
         "config": {
             **noisy_payload["config"],
@@ -510,6 +530,108 @@ def compare(
         "classical": classical,
         "comparisons": comparisons,
         "overall_wall_time_seconds": time.perf_counter() - started,
+    }
+    paths = write_outputs(payload)
+    _echo_paths(paths)
+
+
+@app.command("estimate")
+def estimate(
+    nodes: int = typer.Option(10, min=4, max=5000),
+    p: int = typer.Option(1, min=1, max=3),
+    seed: int = typer.Option(42),
+    graph_type: str = typer.Option("3_regular", "--graph-type"),
+    probability: float = typer.Option(0.35, min=0.01, max=0.99),
+    shots: int = typer.Option(1024, min=1, max=100000),
+    scenario: str = typer.Option("middle"),
+    factory_count: int | None = typer.Option(None, min=1, max=100),
+) -> None:
+    problem = _make_maxcut(nodes, p, seed, graph_type, probability)
+    if nodes > 20:
+        raise typer.BadParameter(
+            "fault-tolerant estimate currently accepts logical circuit sizes through 20 nodes"
+        )
+    optimization = problem.optimize(cache_path="results/angle_cache.json")
+    estimate_payload = estimate_resources(
+        nodes,
+        problem.logical_circuit(),
+        shots=shots,
+        scenario=scenario,
+        factory_count=factory_count,
+    )
+    estimate_payload["optimization_wall_seconds"] = float(
+        optimization["optimization_runtime_seconds"]
+    )
+    estimate_payload["optimization_runtime_type"] = "measured_software"
+    estimate_payload["total_runtime_with_angle_optimization_seconds"] = (
+        estimate_payload["all_shots_runtime_seconds"]
+        + float(optimization["optimization_runtime_seconds"])
+    )
+    estimate_payload["total_runtime_with_angle_optimization_type"] = (
+        "modeled_quantum_execution_plus_measured_software_optimization"
+    )
+    estimate_payload["sensitivity"] = sensitivity_analysis(
+        nodes,
+        problem.logical_circuit(),
+        shots=shots,
+        base_scenario=scenario,
+    )
+    payload = {
+        "config": {
+            "command": "estimate",
+            "problem": "MaxCut",
+            "nodes": nodes,
+            "p": p,
+            "graph_seed": seed,
+            "graph_generator": graph_type,
+            "shots": shots,
+            "scenario": scenario,
+        },
+        "problem": {**problem.metadata(), **optimization},
+        "hardware": [],
+        "fault_tolerant_estimate": estimate_payload,
+    }
+    paths = write_outputs(payload)
+    _echo_paths(paths)
+
+
+@app.command("crossover")
+def crossover(
+    sizes: str = typer.Option("10,20,50,100,200,500,1000"),
+    seed: int = typer.Option(42),
+    graph_type: str = typer.Option("3_regular", "--graph-type"),
+    classical_seeds: str = typer.Option("1,2,3"),
+    shots: int = typer.Option(512, min=1, max=100000),
+    scenario: str = typer.Option("middle"),
+) -> None:
+    try:
+        parsed_sizes = [int(value.strip()) for value in sizes.split(",") if value.strip()]
+    except ValueError as error:
+        raise typer.BadParameter("sizes must be comma-separated integers") from error
+    parsed_classical_seeds = _parse_seeds(classical_seeds, "classical-seeds")
+    crossover_payload = run_scaling(
+        parsed_sizes,
+        graph_type,
+        seed,
+        parsed_classical_seeds,
+        shots,
+        scenario,
+    )
+    payload = {
+        "config": {
+            **crossover_payload["config"],
+            "command": "crossover",
+        },
+        "problem": {"name": "MaxCut", "generator": graph_type},
+        "hardware": [],
+        "fault_tolerant_estimate": {
+            "crossover_scaling": crossover_payload,
+        },
+        "classical": {
+            "scaling_rows": crossover_payload["rows"],
+            "scaling_fit": crossover_payload["classical_scaling_fit"],
+        },
+        "comparisons": [],
     }
     paths = write_outputs(payload)
     _echo_paths(paths)
